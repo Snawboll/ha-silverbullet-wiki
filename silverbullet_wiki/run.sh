@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+
+OPTIONS=/data/options.json
+SPACE_DIR="/share/$(jq -r '.space_folder // "wiki"' "$OPTIONS")"
+DISABLE_SW="$(jq -r '.disable_service_worker // false' "$OPTIONS")"
+SB_DATA=/data/silverbullet   # server settings, kept in the app's own storage
+
+mkdir -p "$SPACE_DIR" "$SB_DATA"
+
+# The Ingress path (/api/hassio_ingress/<token>) is fixed per install; read it each start.
+INGRESS_ENTRY="$(curl -fsS -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+  http://supervisor/addons/self/info | jq -r '.data.ingress_entry')"
+case "$INGRESS_ENTRY" in
+  /api/hassio_ingress/*) ;;
+  *) echo "[wiki] Could not read the Ingress path from the Supervisor (got: '$INGRESS_ENTRY')" >&2; exit 1 ;;
+esac
+INGRESS_ENTRY="${INGRESS_ENTRY%/}"
+echo "[wiki] Ingress path: $INGRESS_ENTRY"
+
+# First run on an empty folder: copy the starter pages in.
+if [ -z "$(find "$SPACE_DIR" -name '*.md' -print -quit)" ]; then
+  echo "[wiki] Empty space folder, adding starter pages to $SPACE_DIR"
+  cp -rn /seed/. "$SPACE_DIR/"
+fi
+
+# SilverBullet 3 is configured by spaces.json and users.json in its data folder.
+# users.json = {} means no SilverBullet accounts: the Home Assistant login is the gate.
+[ -f "$SB_DATA/users.json" ] || echo '{}' > "$SB_DATA/users.json"
+[ -f "$SB_DATA/space-id" ] || cat /proc/sys/kernel/random/uuid > "$SB_DATA/space-id"
+SPACE_ID="$(cat "$SB_DATA/space-id")"
+
+if [ -f "$SB_DATA/spaces.json" ]; then
+  # Keep any settings changed later, but always match the current path and folder.
+  jq --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" \
+    '.[$id] = ((.[$id] // {name: "Wiki"}) + {folder: $folder, binding: {prefix: $prefix}, access: "write"})' \
+    "$SB_DATA/spaces.json" > "$SB_DATA/spaces.json.new"
+  mv "$SB_DATA/spaces.json.new" "$SB_DATA/spaces.json"
+else
+  jq -n --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" \
+    '{($id): {name: "Wiki", folder: $folder, binding: {prefix: $prefix}, access: "write"}}' \
+    > "$SB_DATA/spaces.json"
+fi
+chmod 600 "$SB_DATA/spaces.json" "$SB_DATA/users.json"
+
+sed "s|__INGRESS_ENTRY__|${INGRESS_ENTRY}|g" /etc/nginx/silverbullet.conf.tpl > /etc/nginx/silverbullet.conf
+
+export SB_HOSTNAME=127.0.0.1
+export SB_PORT=3000
+export SB_FOLDER="$SB_DATA"
+unset SB_URL_PREFIX   # ignored by SilverBullet 3; the space binding carries the path
+export SB_UPDATE_CHECK=0
+if [ "$DISABLE_SW" = "true" ]; then export SB_DISABLE_SERVICE_WORKER=1; fi
+
+trap 'kill 0' TERM INT
+
+nginx -c /etc/nginx/silverbullet.conf -g 'daemon off;' &
+/silverbullet "$SB_DATA" &
+
+# If either process stops, stop the app so the Supervisor shows it.
+wait -n
+echo "[wiki] A process exited, stopping" >&2
+kill 0

@@ -1,7 +1,9 @@
 # SilverBullet's official slim image (no Chromium), pinned.
 FROM zefhemel/silverbullet:3.0.1-slim
 
-RUN apk add --no-cache nginx jq
+# The base image empties /etc/group; nginx needs the root group to exist.
+RUN grep -q "^root:" /etc/group || echo "root:x:0:" >> /etc/group \
+ && apk add --no-cache nginx jq
 
 COPY run.sh /run.sh
 COPY nginx.conf.tpl /etc/nginx/silverbullet.conf.tpl

@@ -23,6 +23,7 @@ if [ -z "$(find "$SPACE_DIR" -name '*.md' -print -quit)" ]; then
   echo "[wiki] Empty space folder, adding starter pages to $SPACE_DIR"
   cp -rn /seed/. "$SPACE_DIR/"
 fi
+echo "[wiki] Pages in $SPACE_DIR: $(find "$SPACE_DIR" -name '*.md' | wc -l)"
 
 # SilverBullet 3 is configured by spaces.json and users.json in its data folder.
 # users.json = {} means no SilverBullet accounts: the Home Assistant login is the gate.
@@ -43,7 +44,15 @@ else
 fi
 chmod 600 "$SB_DATA/spaces.json" "$SB_DATA/users.json"
 
-sed "s|__INGRESS_ENTRY__|${INGRESS_ENTRY}|g" /etc/nginx/silverbullet.conf.tpl > /etc/nginx/silverbullet.conf
+# Optional, for testing only: let one extra internal address in. Leave empty normally.
+TEST_ALLOW_IP="$(jq -r '.test_allow_ip // ""' "$OPTIONS")"
+TEST_ALLOW=""
+if [[ "$TEST_ALLOW_IP" =~ ^172\.30\.(32|33)\.[0-9]{1,3}$ ]]; then
+  TEST_ALLOW="allow ${TEST_ALLOW_IP};"
+  echo "[wiki] Test access allowed from ${TEST_ALLOW_IP} (clear test_allow_ip when done)"
+fi
+sed -e "s|__INGRESS_ENTRY__|${INGRESS_ENTRY}|g" -e "s|__TEST_ALLOW__|${TEST_ALLOW}|" \
+  /etc/nginx/silverbullet.conf.tpl > /etc/nginx/silverbullet.conf
 
 export SB_HOSTNAME=127.0.0.1
 export SB_PORT=3000

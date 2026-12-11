@@ -19,6 +19,7 @@ http {
 
         # Only Home Assistant's Ingress proxy may connect.
         allow 172.30.32.2;
+        __TEST_ALLOW__
         deny all;
 
         location / {

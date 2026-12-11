@@ -21,7 +21,7 @@ echo "[wiki] Ingress path: $INGRESS_ENTRY"
 # First run on an empty folder: copy the starter pages in.
 if [ -z "$(find "$SPACE_DIR" -name '*.md' -print -quit)" ]; then
   echo "[wiki] Empty space folder, adding starter pages to $SPACE_DIR"
-  cp -rn /seed/. "$SPACE_DIR/"
+  cp -r /seed/. "$SPACE_DIR/"   # busybox cp -n copies nothing here
 fi
 echo "[wiki] Pages in $SPACE_DIR: $(find "$SPACE_DIR" -name '*.md' | wc -l)"
 

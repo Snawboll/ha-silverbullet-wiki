@@ -18,6 +18,9 @@ esac
 INGRESS_ENTRY="${INGRESS_ENTRY%/}"
 echo "[wiki] Ingress path: $INGRESS_ENTRY"
 
+# Git sync (optional): set up, and fill an empty folder from GitHub before anything else.
+/wiki-sync.sh init || echo "[wiki] Git sync setup failed; the wiki runs without it" >&2
+
 # First run on an empty folder: copy the starter pages in.
 if [ -z "$(find "$SPACE_DIR" -name '*.md' -print -quit)" ]; then
   echo "[wiki] Empty space folder, adding starter pages to $SPACE_DIR"
@@ -61,10 +64,19 @@ unset SB_URL_PREFIX   # ignored by SilverBullet 3; the space binding carries the
 export SB_UPDATE_CHECK=0
 if [ "$DISABLE_SW" = "true" ]; then export SB_DISABLE_SERVICE_WORKER=1; fi
 
-trap 'kill 0' TERM INT
+# On stop, push the last edits if git sync is on (briefly: the Supervisor won't wait long).
+stop() {
+  trap - TERM INT
+  timeout 8 /wiki-sync.sh once || true
+  kill 0
+}
+trap stop TERM INT
 
 nginx -c /etc/nginx/silverbullet.conf -g 'daemon off;' &
 /silverbullet "$SB_DATA" &
+# Detached, so `wait -n` below watches only nginx and SilverBullet. Same process group,
+# so `kill 0` still stops it.
+( /wiki-sync.sh loop & )
 
 # If either process stops, stop the app so the Supervisor shows it.
 wait -n

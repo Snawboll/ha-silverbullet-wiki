@@ -1,5 +1,5 @@
 name: SilverBullet Wiki
-version: "3.0.1-4"
+version: "3.0.1-5"
 slug: silverbullet_wiki
 description: Household runsheets wiki (SilverBullet) as a sidebar tab
 url: https://silverbullet.md
@@ -23,7 +23,17 @@ options:
   space_folder: wiki
   disable_service_worker: false
   test_allow_ip: ""
+  git_sync: false
+  git_repo: ""
+  git_token: ""
+  git_branch: main
+  git_interval_minutes: 5
 schema:
   space_folder: match(^[A-Za-z0-9_-]+$)
   disable_service_worker: bool
   test_allow_ip: str?
+  git_sync: bool
+  git_repo: str?
+  git_token: password?
+  git_branch: match(^[A-Za-z0-9._/-]+$)
+  git_interval_minutes: int(1,60)

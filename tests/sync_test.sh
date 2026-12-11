@@ -8,6 +8,16 @@ T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 export SYNC_DATA="$T/data" SPACE_DIR="$T/share/wiki" OPTIONS="$T/data/options.json"
 mkdir -p "$SYNC_DATA" "$SPACE_DIR"
+# The add-on image's busybox flock takes only [-sxun]: make the tests use one as strict.
+REAL_FLOCK="$(command -v flock)"
+mkdir -p "$T/bin"
+cat > "$T/bin/flock" <<SHIM
+#!/bin/sh
+for a in "\$@"; do case "\$a" in -[!sxun]*) echo "flock: unrecognized option: \${a#-}" >&2; exit 1;; esac; done
+exec "$REAL_FLOCK" "\$@"
+SHIM
+chmod +x "$T/bin/flock"
+export PATH="$T/bin:$PATH"
 git init -q --bare -b main "$T/remote.git"
 jq -n --arg r "file://$T/remote.git" \
   '{space_folder:"wiki", git_sync:true, git_repo:$r, git_token:"", git_branch:"main", git_interval_minutes:5}' > "$OPTIONS"
@@ -98,7 +108,16 @@ if "$SYNC" once >"$T/log" 2>&1; then fail "expected a failure"; fi
 [ -f "$SPACE_DIR/Offline.md" ] || fail "local page touched"
 ok "an unreachable remote fails softly"
 
-# 10. Sync off: does nothing.
+# 10. A sync already running: the next one skips instead of waiting or failing.
+jq '.git_repo = "file://'"$T"'/remote.git"' "$OPTIONS" > "$OPTIONS.new" && mv "$OPTIONS.new" "$OPTIONS"
+( exec 9>"$SYNC_DATA/wiki-sync.lock"; "$REAL_FLOCK" 9; sleep 2 ) & sleep 0.3
+if "$SYNC" once >"$T/log" 2>&1; then fail "expected a skip"; fi
+grep -q "skipping this one" "$T/log" || { cat "$T/log"; fail "no skip message"; }
+wait
+sync
+ok "a sync already running makes the next one skip"
+
+# 11. Sync off: does nothing.
 jq '.git_sync = false' "$OPTIONS" > "$OPTIONS.new" && mv "$OPTIONS.new" "$OPTIONS"
 "$SYNC" once && ok "sync off does nothing"
 echo "All sync tests passed"

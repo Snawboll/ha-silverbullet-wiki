@@ -163,8 +163,14 @@ init() {
 once() {
   enabled || return 0
   # One sync at a time (the loop and the final sync on stop).
+  # busybox flock in the image takes only -s -x -u -n: don't wait, skip this round.
   exec 9>"$SYNC_DATA/wiki-sync.lock"
-  flock -w 20 9 || { log "Another sync is running"; return 1; }
+  flock -n 9
+  case $? in
+    0) ;;
+    1) log "Another sync is running; skipping this one"; return 1 ;;
+    *) log "Couldn't take the sync lock (flock failed); skipping"; return 1 ;;
+  esac
   [ -d "$GIT_DIR" ] || setup || return 1
   setup || return 1
   commit_local || return 1

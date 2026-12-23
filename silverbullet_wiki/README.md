@@ -12,9 +12,29 @@ How it works: Ingress strips `/api/hassio_ingress/<token>` from each request. Si
 serves the space under that path (set as the space's binding prefix in `spaces.json` at each
 start), and a small nginx inside the app puts the path back before passing requests on.
 
+## Links to one page
+
+Home Assistant always loads the app at its Ingress root, so without help every address opens the
+start page. With `ha_page_links` on (the default), a small script in the head of every wiki page
+(`ha-panel-bridge.js`) uses the messages Home Assistant's app panel already exchanges with apps:
+
+- The part of the Home Assistant address after the tab's own path names a page. For example
+  `/<app slug>/Projects/My%20page` opens the page `Projects/My page`. Use SilverBullet's own form
+  (spaces as `%20`). A name with hyphens and no spaces that has no page of its own also tries
+  hyphens as spaces, so `/<app slug>/Projects/My-page` works too.
+- As you move around the wiki, the Home Assistant address follows, so it can be copied as a link,
+  bookmarked or reloaded.
+- Such links work anywhere Home Assistant takes a path: dashboard buttons, the address bar, and the
+  Companion app's notification `url` / `clickAction`.
+
+The `<app slug>` is the one in the Wiki tab's address, for example `abcd1234_silverbullet_wiki`.
+Never link to the `/api/hassio_ingress/...` address: it changes if the app is reinstalled. The
+script only talks to a parent window on the same origin and does nothing outside Home Assistant.
+
 Options:
 - `space_folder`: the folder under `/share` for pages (default `wiki`).
 - `disable_service_worker`: turn off SilverBullet's offline cache if pages go stale in the tab.
+- `ha_page_links`: links to one page through the Home Assistant tab (default on, see above).
 - `test_allow_ip`: testing only. Lets one internal address (172.30.32.x or 172.30.33.x) reach
   SilverBullet directly. Leave empty.
 - `git_sync`, `git_repo`, `git_token`, `git_branch`, `git_interval_minutes`: see below.
@@ -57,3 +77,5 @@ How it behaves:
   the next sync tries again.
 
 Tests: `bash tests/sync_test.sh` runs the sync against a local repository (needs git and jq).
+`npm install --no-save jsdom && node tests/panel_bridge_test.cjs` runs the page-link script
+against a stand-in for Home Assistant's panel and SilverBullet (needs Node).

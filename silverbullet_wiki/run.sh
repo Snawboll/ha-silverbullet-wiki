@@ -34,15 +34,23 @@ echo "[wiki] Pages in $SPACE_DIR: $(find "$SPACE_DIR" -name '*.md' | wc -l)"
 [ -f "$SB_DATA/space-id" ] || cat /proc/sys/kernel/random/uuid > "$SB_DATA/space-id"
 SPACE_ID="$(cat "$SB_DATA/space-id")"
 
+# Page links through the Home Assistant panel (see ha-panel-bridge.js): a small script in the
+# head of every page. Off with ha_page_links: false.
+HEAD_HTML=""
+if [ "$(jq -r 'if .ha_page_links == false then "false" else "true" end' "$OPTIONS")" = "true" ]; then
+  HEAD_HTML="<script>$(cat /ha-panel-bridge.js)</script>"
+  echo "[wiki] Page links through the Home Assistant panel: on"
+fi
+
 if [ -f "$SB_DATA/spaces.json" ]; then
-  # Keep any settings changed later, but always match the current path and folder.
-  jq --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" \
-    '.[$id] = ((.[$id] // {name: "Wiki"}) + {folder: $folder, binding: {prefix: $prefix}, access: "write"})' \
+  # Keep any settings changed later, but always match the current path, folder and head script.
+  jq --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" --arg head "$HEAD_HTML" \
+    '.[$id] = ((.[$id] // {name: "Wiki"}) + {folder: $folder, binding: {prefix: $prefix}, access: "write", headHtml: $head})' \
     "$SB_DATA/spaces.json" > "$SB_DATA/spaces.json.new"
   mv "$SB_DATA/spaces.json.new" "$SB_DATA/spaces.json"
 else
-  jq -n --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" \
-    '{($id): {name: "Wiki", folder: $folder, binding: {prefix: $prefix}, access: "write"}}' \
+  jq -n --arg id "$SPACE_ID" --arg prefix "$INGRESS_ENTRY" --arg folder "$SPACE_DIR" --arg head "$HEAD_HTML" \
+    '{($id): {name: "Wiki", folder: $folder, binding: {prefix: $prefix}, access: "write", headHtml: $head}}' \
     > "$SB_DATA/spaces.json"
 fi
 chmod 600 "$SB_DATA/spaces.json" "$SB_DATA/users.json"

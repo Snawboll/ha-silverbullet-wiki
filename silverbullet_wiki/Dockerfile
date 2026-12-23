@@ -7,6 +7,7 @@ RUN grep -q "^root:" /etc/group || echo "root:x:0:" >> /etc/group \
 
 COPY run.sh /run.sh
 COPY wiki-sync.sh /wiki-sync.sh
+COPY ha-panel-bridge.js /ha-panel-bridge.js
 COPY nginx.conf.tpl /etc/nginx/silverbullet.conf.tpl
 COPY seed /seed
 RUN chmod +x /run.sh /wiki-sync.sh

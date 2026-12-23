@@ -1,0 +1,21 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get install -y jq
+      - name: Git sync
+        run: bash tests/sync_test.sh
+      - name: Panel bridge
+        run: |
+          npm install --no-save jsdom@26
+          node tests/panel_bridge_test.cjs
